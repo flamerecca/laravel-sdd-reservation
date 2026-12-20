@@ -1,0 +1,949 @@
+openapi: 3.1.0
+info:
+  title: 餐廳訂位系統公開 API
+  version: 1.3.0
+  summary: 顧客端公開 API，涵蓋查詢可訂時段、建立訂位、查詢訂位與取消訂位。
+  description: |
+    本契約是顧客端公開 API 的單一真實來源，業務規則請參考 PRD.md，技術架構請參考 architecture.md。
+
+    ## 通用規則
+
+    - 所有端點不需認證。顧客以訂位代碼加電話後四碼 `phone_last4` 證明身分。
+    - 所有時間使用帶時區偏移的 ISO 8601 `date-time`，時區以餐廳所在時區為準，例如 `2026-12-25T18:00:00+08:00`。
+    - 回應中的顧客電話一律遮蔽中間四碼，例如 `091****678`。
+    - 錯誤回應一律採用 RFC 9457 Problem Details，`Content-Type` 為 `application/problem+json`。
+    - 驗證失敗時，回應額外帶有 `errors` 物件，鍵為欄位名稱，值為該欄位的錯誤訊息陣列。
+    - 速率限制的實際數值尚待確認，超過限制時回傳 429，並以 `Retry-After` 標頭告知等待秒數。
+    - 為避免被用來探測訂位代碼，訂位代碼不存在與電話後四碼不符，兩者都回傳相同的 404。
+
+    ## 座位型態
+
+    訂位使用桌位的方式稱為座位型態 `SeatingType`，優先順序由好到差為 `Single` 單桌、`Combined` 併桌、`Split` 拆桌。查詢可訂時段時，每個時間點都標明該時間點能達成的最佳型態。建立訂位時，顧客預設只接受 `Single`，最佳型態為 `Combined` 或 `Split` 時，系統不直接成立訂位，而是回傳 409 與建議型態，顧客以 `accepted_seating_types` 明確接受後再送出一次才會成立。API 不回傳桌號，只回傳型態與所需桌數。
+
+    ## 變更紀錄
+
+    ### 1.3.0
+
+    建立訂位的 409 `slot-unavailable` 回應新增必填擴充欄位 `nearby_slots`，列出附近可訂的時間點，可為空陣列。屬於回應新增必填擴充欄位，不影響既有必填欄位，也沒有任何請求變更，為向後相容，沒有 Breaking Change。`seating-confirmation-required` 不帶此欄位。
+
+    ### 1.2.0
+
+    可訂時段 `Slot` 新增必填整數欄位 `tables_required`，範圍 1 到 3，表示該時間點所需桌數，`Single` 恆為 1，`Combined` 與 `Split` 為 2 到 3。屬於向後相容的回應新增欄位，沒有 Breaking Change。
+
+    ### 1.1.0
+
+    新增併桌與拆桌建議功能，屬於向後相容的新增，沿用 `/api/v1` 路徑，不升主版本。
+
+    - 新增 `SeatingType` 結構，列舉 `Single`、`Combined`、`Split`。
+    - 回應新增必填欄位：可訂時段 `seating_type`，訂位單 `seating_type` 與 `tables_required`。
+    - 請求新增選填欄位 `accepted_seating_types`，省略時等同 `[Single]`。
+    - 建立訂位新增 409 問題類型 `seating-confirmation-required`。
+
+    本次沒有任何既有請求或回應的必填欄位被改變、移除或收窄，因此沒有 Breaking Change。行為上需留意：可訂時段清單現在會包含需要併桌或拆桌的時間點，未送出 `accepted_seating_types` 的舊客戶端對這些時間點建立訂位時，會收到新的 409 `seating-confirmation-required`，客戶端應能處理未知的 409 問題類型。
+  contact:
+    name: 餐廳訂位系統 API 維護團隊
+    email: api@example.com
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8000
+    description: 本機開發伺服器
+  - url: https://reservation.example.com
+    description: 正式環境
+tags:
+  - name: Availability
+    description: 查詢可訂時段。
+  - name: Reservations
+    description: 顧客建立、查詢與取消訂位。
+paths:
+  /api/v1/restaurants/{slug}/availability:
+    get:
+      operationId: getAvailability
+      tags:
+        - Availability
+      summary: 查詢指定日期與人數的可訂時段
+      description: |
+        回傳該日所有可訂的起始時間點。時間點可訂的條件如下。
+
+        - 落在營業時段內，且不是休息日。
+        - 起始時間不早於現在加上 2 小時。
+        - 在整個用餐時長內，能以單桌、併桌或拆桌其中一種座位型態安排桌位。
+
+        每個時間點的 `seating_type` 是該時間點能達成的最佳型態，依單桌、併桌、拆桌的順序嘗試，前一種可行就不往下找。型態為 `Combined` 或 `Split` 時，是需要顧客明確接受的建議方案，建立訂位時須在 `accepted_seating_types` 帶入。三種型態都無法滿足的時間點不會出現在清單。
+
+        可預訂日期範圍為今天起算 60 天內。該日沒有任何可訂時段時，回傳 200 與空的 `slots` 陣列。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RestaurantSlug'
+        - name: date
+          in: query
+          required: true
+          description: 預計用餐日期，以餐廳所在時區為準。
+          schema:
+            type: string
+            format: date
+          example: '2026-12-25'
+        - name: party_size
+          in: query
+          required: true
+          description: 用餐人數，上限 12 人。
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+          example: 4
+      responses:
+        '200':
+          description: 查詢成功。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityResponse'
+              examples:
+                hasSlots:
+                  summary: 當日有可訂時段
+                  value:
+                    data:
+                      date: '2026-12-25'
+                      party_size: 4
+                      timezone: Asia/Taipei
+                      slots:
+                        - starts_at: '2026-12-25T18:00:00+08:00'
+                          ends_at: '2026-12-25T19:30:00+08:00'
+                          seating_type: Single
+                          tables_required: 1
+                        - starts_at: '2026-12-25T18:30:00+08:00'
+                          ends_at: '2026-12-25T20:00:00+08:00'
+                          seating_type: Single
+                          tables_required: 1
+                mixedSeatingTypes:
+                  summary: 較晚的時間點只能併桌或拆桌
+                  value:
+                    data:
+                      date: '2026-12-25'
+                      party_size: 8
+                      timezone: Asia/Taipei
+                      slots:
+                        - starts_at: '2026-12-25T18:00:00+08:00'
+                          ends_at: '2026-12-25T19:30:00+08:00'
+                          seating_type: Single
+                          tables_required: 1
+                        - starts_at: '2026-12-25T19:00:00+08:00'
+                          ends_at: '2026-12-25T20:30:00+08:00'
+                          seating_type: Combined
+                          tables_required: 2
+                        - starts_at: '2026-12-25T19:30:00+08:00'
+                          ends_at: '2026-12-25T21:00:00+08:00'
+                          seating_type: Split
+                          tables_required: 3
+                fullyBooked:
+                  summary: 當日已無可訂時段
+                  value:
+                    data:
+                      date: '2026-12-26'
+                      party_size: 4
+                      timezone: Asia/Taipei
+                      slots: []
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: 查詢參數驗證失敗，例如日期超出可預訂範圍或人數超過上限。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              examples:
+                invalidQuery:
+                  summary: 日期格式錯誤且人數超過上限
+                  value:
+                    type: https://reservation.example.com/problems/validation-failed
+                    title: 請求資料驗證失敗
+                    status: 422
+                    detail: 有 2 個欄位未通過驗證。
+                    instance: /api/v1/restaurants/sunrise-bistro/availability
+                    errors:
+                      date:
+                        - 日期必須為 YYYY-MM-DD 格式，且在今天起算 60 天內。
+                      party_size:
+                        - 人數必須介於 1 至 12 人。
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/restaurants/{slug}/reservations:
+    post:
+      operationId: createReservation
+      tags:
+        - Reservations
+      summary: 建立訂位
+      description: |
+        系統會再次確認該時段仍可訂，通過後依最小適配原則自動分配桌位，產生 8 碼訂位代碼，訂位單狀態為 `Confirmed`。
+
+        座位型態採建議後確認。系統先找出該時間點的最佳型態，依單桌、併桌、拆桌的順序。
+        - 最佳型態在 `accepted_seating_types` 之內，或比顧客接受的型態更好，則直接成立訂位。例如接受 `Split` 的顧客，若此時單桌可行，仍採用 `Single`。
+        - 最佳型態比顧客接受的型態差，但併桌或拆桌可行，則回傳 409 `seating-confirmation-required`，不寫入任何資料。回應帶有 `suggested_seating_type` 與 `tables_required`，顧客接受後，帶入對應型態再送出一次。
+        - 三種型態都無法滿足，回傳 409 `slot-unavailable`，並在 `nearby_slots` 列出附近可訂的時間點。
+
+        - 同一支電話在同一天最多只能有 2 筆有效訂位，超過時回傳 422 並指向 `guest_phone` 欄位。
+        - 兩位顧客同時搶最後一張桌位時，只有一位成功，另一位收到 409。
+        - 有填寫 `guest_email` 時，系統寄出確認信。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RestaurantSlug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+            examples:
+              minimal:
+                summary: 只填必填欄位
+                value:
+                  starts_at: '2026-12-25T18:00:00+08:00'
+                  party_size: 4
+                  guest_name: 王小明
+                  guest_phone: '0912345678'
+              acceptCombined:
+                summary: 接受併桌，用於收到建議併桌的 409 之後重送
+                value:
+                  starts_at: '2026-12-25T19:00:00+08:00'
+                  party_size: 8
+                  guest_name: 王小明
+                  guest_phone: '0912345678'
+                  accepted_seating_types:
+                    - Single
+                    - Combined
+              full:
+                summary: 含備註與電子郵件
+                value:
+                  starts_at: '2026-12-25T18:30:00+08:00'
+                  party_size: 2
+                  guest_name: 陳小美
+                  guest_phone: '0987654321'
+                  guest_email: mei@example.com
+                  notes: 需要兒童座椅
+      responses:
+        '201':
+          description: 訂位成功。
+          headers:
+            Location:
+              description: 新建訂位單的查詢路徑，查詢時仍需帶 `phone_last4`。
+              schema:
+                type: string
+                format: uri-reference
+              example: /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+              examples:
+                created:
+                  summary: 建立成功的訂位單
+                  value:
+                    data:
+                      reference_code: K7M4Q9XD
+                      status: Confirmed
+                      starts_at: '2026-12-25T18:00:00+08:00'
+                      ends_at: '2026-12-25T19:30:00+08:00'
+                      party_size: 4
+                      seating_type: Single
+                      tables_required: 1
+                      guest_name: 王小明
+                      guest_phone: 091****678
+                      notes: null
+                      cancelled_at: null
+                      created_at: '2026-12-17T21:40:12+08:00'
+                createdCombined:
+                  summary: 顧客接受併桌後建立成功的訂位單
+                  value:
+                    data:
+                      reference_code: M3P8TQ2Z
+                      status: Confirmed
+                      starts_at: '2026-12-25T19:00:00+08:00'
+                      ends_at: '2026-12-25T20:30:00+08:00'
+                      party_size: 8
+                      seating_type: Combined
+                      tables_required: 2
+                      guest_name: 王小明
+                      guest_phone: 091****678
+                      notes: null
+                      cancelled_at: null
+                      created_at: '2026-12-17T21:45:30+08:00'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            無法直接成立訂位，依 `type` 區分兩種情境。
+            - `slot-unavailable`：時段已被預訂，所選時間已沒有符合人數的空閒桌位，須重新查詢可訂時段。
+            - `seating-confirmation-required`：單桌無法滿足，但有可行的併桌或拆桌，須顧客接受建議型態後重送。
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/SlotUnavailableProblem'
+                  - $ref: '#/components/schemas/SeatingConfirmationRequiredProblem'
+              examples:
+                slotTaken:
+                  summary: 最後一張桌位被他人搶先預訂
+                  value:
+                    type: https://reservation.example.com/problems/slot-unavailable
+                    title: 時段已被預訂
+                    status: 409
+                    detail: 2026-12-25 18:00 已沒有可容納 4 人的空閒桌位，請改選附近的時段或重新查詢可訂時段。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations
+                    nearby_slots:
+                      - starts_at: '2026-12-25T17:30:00+08:00'
+                        ends_at: '2026-12-25T19:00:00+08:00'
+                        seating_type: Single
+                        tables_required: 1
+                      - starts_at: '2026-12-25T18:30:00+08:00'
+                        ends_at: '2026-12-25T20:00:00+08:00'
+                        seating_type: Combined
+                        tables_required: 2
+                slotTakenNoNearby:
+                  summary: 時段已被預訂，前後 120 分鐘內沒有任何可訂時間點
+                  value:
+                    type: https://reservation.example.com/problems/slot-unavailable
+                    title: 時段已被預訂
+                    status: 409
+                    detail: 2026-12-26 18:00 已沒有可容納 4 人的空閒桌位，前後 120 分鐘內也沒有可訂時段，請改選其他日期。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations
+                    nearby_slots: []
+                combinedSuggested:
+                  summary: 單桌不足，建議併桌
+                  value:
+                    type: https://reservation.example.com/problems/seating-confirmation-required
+                    title: 需要顧客確認座位型態
+                    status: 409
+                    detail: 2026-12-25 19:00 沒有可容納 8 人的單桌，建議併桌使用 2 張桌位，接受後請在 accepted_seating_types 加入 Combined 再送出一次。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations
+                    suggested_seating_type: Combined
+                    tables_required: 2
+                splitSuggested:
+                  summary: 單桌與併桌都不足，建議拆桌
+                  value:
+                    type: https://reservation.example.com/problems/seating-confirmation-required
+                    title: 需要顧客確認座位型態
+                    status: 409
+                    detail: 2026-12-25 19:30 沒有可容納 8 人的單桌或併桌，建議拆桌使用 3 張桌位，接受後請在 accepted_seating_types 加入 Split 再送出一次。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations
+                    suggested_seating_type: Split
+                    tables_required: 3
+        '422':
+          description: 請求資料驗證失敗，包含欄位錯誤與同一電話當日訂位數已達上限。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              examples:
+                invalidFields:
+                  summary: 多個欄位未通過驗證
+                  value:
+                    type: https://reservation.example.com/problems/validation-failed
+                    title: 請求資料驗證失敗
+                    status: 422
+                    detail: 有 3 個欄位未通過驗證。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations
+                    errors:
+                      party_size:
+                        - 人數必須介於 1 至 12 人。
+                      guest_name:
+                        - 顧客姓名為必填。
+                      guest_phone:
+                        - 電話格式不正確。
+                phoneLimitReached:
+                  summary: 同一電話當日已有 2 筆有效訂位
+                  value:
+                    type: https://reservation.example.com/problems/validation-failed
+                    title: 請求資料驗證失敗
+                    status: 422
+                    detail: 有 1 個欄位未通過驗證。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations
+                    errors:
+                      guest_phone:
+                        - 同一支電話在同一天最多只能有 2 筆有效訂位。
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/restaurants/{slug}/reservations/{reference_code}:
+    get:
+      operationId: getReservation
+      tags:
+        - Reservations
+      summary: 以訂位代碼查詢訂位單
+      description: |
+        以訂位代碼加電話後四碼查詢自己的訂位單。訂位代碼不存在或電話後四碼不符時，一律回傳 404。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RestaurantSlug'
+        - $ref: '#/components/parameters/ReferenceCode'
+        - $ref: '#/components/parameters/PhoneLast4'
+      responses:
+        '200':
+          description: 查詢成功。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+              examples:
+                confirmed:
+                  summary: 已確認的訂位單
+                  value:
+                    data:
+                      reference_code: K7M4Q9XD
+                      status: Confirmed
+                      starts_at: '2026-12-25T18:00:00+08:00'
+                      ends_at: '2026-12-25T19:30:00+08:00'
+                      party_size: 4
+                      seating_type: Single
+                      tables_required: 1
+                      guest_name: 王小明
+                      guest_phone: 091****678
+                      notes: 靠窗座位
+                      cancelled_at: null
+                      created_at: '2026-12-17T21:40:12+08:00'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: 查詢參數驗證失敗，例如 `phone_last4` 不是 4 位數字。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              examples:
+                invalidPhoneLast4:
+                  summary: 電話後四碼格式錯誤
+                  value:
+                    type: https://reservation.example.com/problems/validation-failed
+                    title: 請求資料驗證失敗
+                    status: 422
+                    detail: 有 1 個欄位未通過驗證。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+                    errors:
+                      phone_last4:
+                        - 電話後四碼必須為 4 位數字。
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      operationId: cancelReservation
+      tags:
+        - Reservations
+      summary: 取消訂位
+      description: |
+        顧客可在用餐時間前 4 小時以前自行取消，取消後桌位立即釋出，回傳更新後的訂位單，狀態為 `Cancelled`。
+
+        - 少於 4 小時時回傳 403，需聯絡餐廳由員工代為取消。
+        - 訂位單不是 `Confirmed` 狀態，例如已取消或已入座，回傳 409。
+        - 訂位代碼不存在或電話後四碼不符時，一律回傳 404。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RestaurantSlug'
+        - $ref: '#/components/parameters/ReferenceCode'
+        - $ref: '#/components/parameters/PhoneLast4'
+      responses:
+        '200':
+          description: 取消成功，回傳更新後的訂位單。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+              examples:
+                cancelled:
+                  summary: 取消後的訂位單
+                  value:
+                    data:
+                      reference_code: K7M4Q9XD
+                      status: Cancelled
+                      starts_at: '2026-12-25T18:00:00+08:00'
+                      ends_at: '2026-12-25T19:30:00+08:00'
+                      party_size: 4
+                      seating_type: Single
+                      tables_required: 1
+                      guest_name: 王小明
+                      guest_phone: 091****678
+                      notes: null
+                      cancelled_at: '2026-12-20T10:15:00+08:00'
+                      created_at: '2026-12-17T21:40:12+08:00'
+        '403':
+          description: 已超過顧客可自行取消的截止時間，需聯絡餐廳。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                pastCutoff:
+                  summary: 距離用餐時間不足 4 小時
+                  value:
+                    type: https://reservation.example.com/problems/cancellation-cutoff-passed
+                    title: 已超過可取消的截止時間
+                    status: 403
+                    detail: 用餐時間前 4 小時內無法自行取消，請聯絡餐廳由員工代為處理。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 訂位單目前狀態不允許取消。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                alreadyCancelled:
+                  summary: 訂位單已經是取消狀態
+                  value:
+                    type: https://reservation.example.com/problems/reservation-not-cancellable
+                    title: 訂位單無法取消
+                    status: 409
+                    detail: 只有狀態為 Confirmed 的訂位單可以取消，目前狀態為 Cancelled。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+        '422':
+          description: 查詢參數驗證失敗，例如 `phone_last4` 不是 4 位數字。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              examples:
+                invalidPhoneLast4:
+                  summary: 電話後四碼格式錯誤
+                  value:
+                    type: https://reservation.example.com/problems/validation-failed
+                    title: 請求資料驗證失敗
+                    status: 422
+                    detail: 有 1 個欄位未通過驗證。
+                    instance: /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+                    errors:
+                      phone_last4:
+                        - 電話後四碼必須為 4 位數字。
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+components:
+  parameters:
+    RestaurantSlug:
+      name: slug
+      in: path
+      required: true
+      description: 餐廳公開代稱，用來解析出對應的餐廳。
+      schema:
+        type: string
+        pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      example: sunrise-bistro
+    ReferenceCode:
+      name: reference_code
+      in: path
+      required: true
+      description: 系統產生的 8 碼英數字訂位代碼。
+      schema:
+        $ref: '#/components/schemas/ReferenceCode'
+      example: K7M4Q9XD
+    PhoneLast4:
+      name: phone_last4
+      in: query
+      required: true
+      description: 訂位時所留電話的後四碼，用來證明顧客身分。
+      schema:
+        type: string
+        pattern: '^[0-9]{4}$'
+      example: '5678'
+  responses:
+    NotFound:
+      description: 找不到資源，可能是餐廳代稱不存在，或訂位代碼不存在、電話後四碼不符。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            restaurantNotFound:
+              summary: 餐廳代稱不存在
+              value:
+                type: https://reservation.example.com/problems/not-found
+                title: 找不到資源
+                status: 404
+                detail: 找不到代稱為 no-such-restaurant 的餐廳。
+                instance: /api/v1/restaurants/no-such-restaurant/availability
+            reservationNotFound:
+              summary: 訂位代碼不存在或電話後四碼不符
+              value:
+                type: https://reservation.example.com/problems/not-found
+                title: 找不到資源
+                status: 404
+                detail: 找不到符合的訂位單。
+                instance: /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+    TooManyRequests:
+      description: 請求次數超過速率限制，請依 `Retry-After` 標頭稍後再試。
+      headers:
+        Retry-After:
+          description: 建議等待的秒數。
+          schema:
+            type: integer
+            minimum: 1
+          example: 30
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            rateLimited:
+              summary: 超過速率限制
+              value:
+                type: https://reservation.example.com/problems/too-many-requests
+                title: 請求過於頻繁
+                status: 429
+                detail: 請求次數超過限制，請在 30 秒後再試。
+                instance: /api/v1/restaurants/sunrise-bistro/reservations
+  schemas:
+    ReferenceCode:
+      type: string
+      description: 系統產生的 8 碼英數字訂位代碼，大寫英文字母與數字。
+      pattern: '^[A-Z0-9]{8}$'
+      examples:
+        - K7M4Q9XD
+    ReservationStatus:
+      type: string
+      description: |
+        訂位單狀態。顧客端建立後為 `Confirmed`，顧客取消後為 `Cancelled`，其餘狀態由員工後台變更。
+      enum:
+        - Confirmed
+        - Seated
+        - Completed
+        - Cancelled
+        - NoShow
+      examples:
+        - Confirmed
+    SeatingType:
+      type: string
+      description: |
+        訂位使用桌位的方式，優先順序由好到差。
+        - `Single`：單桌。
+        - `Combined`：併桌，把同一個併桌群組內相鄰的多張桌位合併成一桌。
+        - `Split`：拆桌，把同一團顧客分坐在多張不相鄰的桌位，每次訂位最多使用 3 張桌位。
+      enum:
+        - Single
+        - Combined
+        - Split
+      examples:
+        - Single
+    Slot:
+      type: object
+      description: 一個可訂的時間點，`starts_at` 可直接用於建立訂位。
+      required:
+        - starts_at
+        - ends_at
+        - seating_type
+        - tables_required
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+          description: 起始時間，帶時區偏移。
+          examples:
+            - '2026-12-25T18:00:00+08:00'
+        ends_at:
+          type: string
+          format: date-time
+          description: 預計結束時間，等於起始時間加上用餐時長。
+          examples:
+            - '2026-12-25T19:30:00+08:00'
+        seating_type:
+          allOf:
+            - $ref: '#/components/schemas/SeatingType'
+          description: 該時間點能達成的最佳座位型態。`Combined` 與 `Split` 是建議方案，建立訂位時須由顧客在 `accepted_seating_types` 明確接受。
+          examples:
+            - Combined
+        tables_required:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: 該時間點所需桌數。`Single` 恆為 1，`Combined` 與 `Split` 為 2 到 3。
+          examples:
+            - 2
+    Availability:
+      type: object
+      description: 指定日期與人數的可訂時段查詢結果。
+      required:
+        - date
+        - party_size
+        - timezone
+        - slots
+      properties:
+        date:
+          type: string
+          format: date
+          description: 查詢的用餐日期。
+          examples:
+            - '2026-12-25'
+        party_size:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: 查詢的用餐人數。
+          examples:
+            - 4
+        timezone:
+          type: string
+          description: 餐廳所在時區，IANA 時區名稱。
+          examples:
+            - Asia/Taipei
+        slots:
+          type: array
+          description: 可訂時段，依起始時間由早到晚排序，沒有可訂時段時為空陣列。
+          items:
+            $ref: '#/components/schemas/Slot'
+    AvailabilityResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Availability'
+    CreateReservationRequest:
+      type: object
+      description: 建立訂位所需的資料。
+      required:
+        - starts_at
+        - party_size
+        - guest_name
+        - guest_phone
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+          description: 訂位起始時間，帶時區偏移，必須是可訂時段查詢所回傳的時間點。
+          examples:
+            - '2026-12-25T18:00:00+08:00'
+        party_size:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: 用餐人數，單筆上限 12 人。
+          examples:
+            - 4
+        guest_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 顧客姓名。
+          examples:
+            - 王小明
+        guest_phone:
+          type: string
+          pattern: '^\+?[0-9][0-9 -]{6,18}[0-9]$'
+          description: 顧客電話，系統會正規化後儲存。
+          examples:
+            - '0912345678'
+        guest_email:
+          type: string
+          format: email
+          maxLength: 255
+          description: 選填，有填寫時系統寄出確認信。
+          examples:
+            - mei@example.com
+        accepted_seating_types:
+          type: array
+          description: |
+            選填，顧客接受的座位型態，省略時等同 `[Single]`。接受範圍包含較好的型態，例如接受 `Split` 者，若此時單桌或併桌可行，系統仍採用較好的型態。
+          items:
+            $ref: '#/components/schemas/SeatingType'
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          default:
+            - Single
+          examples:
+            - - Single
+              - Combined
+        notes:
+          type: string
+          maxLength: 500
+          description: 選填，給餐廳的備註。
+          examples:
+            - 需要兒童座椅
+    Reservation:
+      type: object
+      description: 訂位單。電話中間四碼已遮蔽，且不包含電子郵件與桌號，只回傳座位型態與所需桌數。
+      required:
+        - reference_code
+        - status
+        - starts_at
+        - ends_at
+        - party_size
+        - seating_type
+        - tables_required
+        - guest_name
+        - guest_phone
+        - notes
+        - cancelled_at
+        - created_at
+      properties:
+        reference_code:
+          $ref: '#/components/schemas/ReferenceCode'
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        starts_at:
+          type: string
+          format: date-time
+          description: 用餐起始時間，帶時區偏移。
+          examples:
+            - '2026-12-25T18:00:00+08:00'
+        ends_at:
+          type: string
+          format: date-time
+          description: 預計結束時間，帶時區偏移。
+          examples:
+            - '2026-12-25T19:30:00+08:00'
+        party_size:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: 用餐人數。
+          examples:
+            - 4
+        seating_type:
+          allOf:
+            - $ref: '#/components/schemas/SeatingType'
+          description: 訂位實際採用的座位型態。
+          examples:
+            - Combined
+        tables_required:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: 實際使用的桌位數量，單桌為 1，不回傳桌號。
+          examples:
+            - 2
+        guest_name:
+          type: string
+          description: 顧客姓名。
+          examples:
+            - 王小明
+        guest_phone:
+          type: string
+          description: 遮蔽中間四碼後的顧客電話，十碼手機保留前三碼與後三碼。
+          examples:
+            - 091****678
+        notes:
+          type:
+            - string
+            - 'null'
+          description: 備註，未填寫時為 null。
+          examples:
+            - 靠窗座位
+        cancelled_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: 取消時間，帶時區偏移，未取消時為 null。
+          examples:
+            - '2026-12-20T10:15:00+08:00'
+        created_at:
+          type: string
+          format: date-time
+          description: 訂位單建立時間，帶時區偏移。
+          examples:
+            - '2026-12-17T21:40:12+08:00'
+    ReservationResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Reservation'
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details 錯誤回應。
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+          description: 識別錯誤類型的 URI。
+          examples:
+            - https://reservation.example.com/problems/not-found
+        title:
+          type: string
+          description: 錯誤類型的簡短摘要，同一類型固定不變。
+          examples:
+            - 找不到資源
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: HTTP 狀態碼。
+          examples:
+            - 404
+        detail:
+          type: string
+          description: 針對本次發生情境的說明。
+          examples:
+            - 找不到符合的訂位單。
+        instance:
+          type: string
+          format: uri-reference
+          description: 本次發生錯誤的請求路徑。
+          examples:
+            - /api/v1/restaurants/sunrise-bistro/reservations/K7M4Q9XD
+    ValidationProblem:
+      description: 驗證失敗的 Problem Details，額外帶有欄位錯誤。
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - errors
+          properties:
+            errors:
+              type: object
+              description: 欄位錯誤，鍵為欄位名稱，值為該欄位的錯誤訊息陣列。
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+              examples:
+                - party_size:
+                    - 人數必須介於 1 至 12 人。
+    SlotUnavailableProblem:
+      description: 時段已被預訂的 Problem Details，`type` 固定為 `slot-unavailable`，額外帶有附近可訂的時間點。
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - nearby_slots
+          properties:
+            type:
+              const: https://reservation.example.com/problems/slot-unavailable
+            nearby_slots:
+              type: array
+              description: |
+                附近可訂的時間點，沒有時為空陣列，最多 5 筆。
+                - 與顧客要求的 `starts_at` 在同一天，且相差在正負 120 分鐘以內。
+                - 已套用營業時段、休息日與最短提前時間，依目前規則真的可訂，不含顧客要求的那個時間點本身。
+                - 座位型態可為任一種，每筆沿用 `Slot` 的 `seating_type` 與 `tables_required`，選用 `Combined` 或 `Split` 時仍須以 `accepted_seating_types` 明確接受。
+                - 依與要求時間相差由近到遠排序，距離相同時較早者在前。
+              items:
+                $ref: '#/components/schemas/Slot'
+              maxItems: 5
+    SeatingConfirmationRequiredProblem:
+      description: 需要顧客確認座位型態的 Problem Details，`type` 固定為 `seating-confirmation-required`，額外帶有建議型態與所需桌數。
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - suggested_seating_type
+            - tables_required
+          properties:
+            type:
+              const: https://reservation.example.com/problems/seating-confirmation-required
+            suggested_seating_type:
+              allOf:
+                - $ref: '#/components/schemas/SeatingType'
+              description: 系統建議的座位型態，實務上只會是 `Combined` 或 `Split`。顧客接受後，須在 `accepted_seating_types` 帶入此值再送出一次。
+              examples:
+                - Combined
+            tables_required:
+              type: integer
+              minimum: 2
+              maximum: 3
+              description: 建議方案需要的桌位數量。
+              examples:
+                - 2
