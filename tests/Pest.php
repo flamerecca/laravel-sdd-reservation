@@ -1,5 +1,10 @@
 <?php
 
+use App\Models\ClosedDate;
+use App\Models\DiningTable;
+use App\Models\RestaurantSetting;
+use App\Models\ServicePeriod;
+use App\Models\Team;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +52,31 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * Build the baseline restaurant described in docs/test-data.md.
+ *
+ * @return array{team: Team, t1: DiningTable, t2: DiningTable, t3: DiningTable}
+ */
+function baselineRestaurant(string $slug = 'sunrise-bistro', string $name = '日出小館'): array
+{
+    $team = Team::factory()->create(['name' => $name]);
+
+    RestaurantSetting::factory()->for($team)->create(['slug' => $slug]);
+
+    $tables = [
+        't1' => DiningTable::factory()->for($team)->seats(2)->create(['label' => 'T1']),
+        't2' => DiningTable::factory()->for($team)->seats(4)->inGroup('window')->create(['label' => 'T2']),
+        't3' => DiningTable::factory()->for($team)->seats(6)->inGroup('window')->create(['label' => 'T3']),
+    ];
+
+    foreach ([1, 2, 3, 4, 5] as $weekday) {
+        ServicePeriod::factory()->for($team)->on($weekday)->between('17:00:00', '21:00:00')->create();
+    }
+    ServicePeriod::factory()->for($team)->on(6)->between('17:00:00', '22:00:00')->create();
+
+    ClosedDate::factory()->for($team)->create(['date' => '2026-12-25', 'reason' => '聖誕節']);
+
+    return ['team' => $team, ...$tables];
 }

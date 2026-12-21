@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -50,6 +51,46 @@ class Team extends Model
                 $team->slug = static::generateUniqueTeamSlug($team->name, $team->id);
             }
         });
+    }
+
+    /**
+     * @return HasOne<RestaurantSetting, $this>
+     */
+    public function restaurantSetting(): HasOne
+    {
+        return $this->hasOne(RestaurantSetting::class);
+    }
+
+    /**
+     * @return HasMany<DiningTable, $this>
+     */
+    public function diningTables(): HasMany
+    {
+        return $this->hasMany(DiningTable::class);
+    }
+
+    /**
+     * @return HasMany<ServicePeriod, $this>
+     */
+    public function servicePeriods(): HasMany
+    {
+        return $this->hasMany(ServicePeriod::class);
+    }
+
+    /**
+     * @return HasMany<ClosedDate, $this>
+     */
+    public function closedDates(): HasMany
+    {
+        return $this->hasMany(ClosedDate::class);
+    }
+
+    /**
+     * @return HasMany<Reservation, $this>
+     */
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
     }
 
     /**
