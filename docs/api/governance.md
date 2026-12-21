@@ -8,7 +8,7 @@
 | :--- | :--- | :--- |
 | 路徑主版本 | `/api/v1` | 只在出現破壞性變更時升為 `v2`，舊版至少並行維護一個發行週期 |
 | 契約版本 | `info.version`，語意化版本 | 向後相容的新增升小版本，只改文字或 example 升修訂版本 |
-| 變更紀錄 | `info.description` 內的變更紀錄一節 | 每次升版都要新增一段，註明是否為破壞性變更 |
+| 變更紀錄 | `info.description` 內的變更紀錄一節 | 只保留最新版本的一段，每次升版時取代前一段，註明是否為破壞性變更 |
 
 ## 2. 什麼算破壞性變更
 
@@ -47,7 +47,8 @@
 | `seating-confirmation-required` | 409 | `createReservation` | `suggested_seating_type`、`tables_required` | RS-11、RS-21 |
 | `cancellation-cutoff-passed` | 403 | `cancelReservation` | 無 | CN-02、BD-04 |
 | `reservation-not-cancellable` | 409 | `cancelReservation` | 無 | CN-03 |
-| `too-many-requests` | 429 | 全部 | `Retry-After` 標頭 | BD-16 |
+| `too-many-requests` | 429 | 全部 | `Retry-After` 標頭 | BD-16、SEC-01、SEC-02 |
+| `internal-error` | 500 | 全部 | 無，不含例外訊息與堆疊 | SEC-11 |
 
 新增錯誤類型時，必須同時補上本表與對應的驗收情境。
 
@@ -62,6 +63,9 @@
 | 每個成功回應至少一個 example | 讓 Prism 可實測 |
 | 所有時間欄位必須使用 `date-time` 格式 | 避免時區歧義 |
 | 禁止在回應結構使用 `additionalProperties: true` | 避免意外洩漏欄位 |
+| 每個 operation 必須明確宣告 `security`，公開端點寫 `security: []` | 避免新增端點時忘記認證，對應安全條文 |
+| 每個公開端點必須宣告 429 回應 | 讓速率限制成為契約的一部分，對應 SEC-01 |
+| 字串欄位必須宣告 `maxLength` | 限制輸入長度，對應 SEC-09 |
 
 ## 6. 用戶端相容性約定
 

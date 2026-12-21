@@ -28,7 +28,6 @@
 | 4.3 | 並行搶桌只有一位成功 | `createReservation` | RS-04、RS-16 |
 | 4.3 | 建議後確認座位型態 | `createReservation` | RS-11、RS-12、RS-13、RS-21、BD-12 |
 | 4.3 | 失敗時列出附近時間 | `createReservation` | RS-03、RS-17、RS-18、RS-19、RS-20 |
-| 4.3 | 填電子郵件時寄確認信 | `createReservation` | RS-10、BD-18 |
 | 4.4 | 以代碼加電話後四碼查詢 | `getReservation` | LK-01、LK-02、BD-17 |
 | 4.4 | 截止前可取消，之後不可 | `cancelReservation` | CN-01、CN-02、BD-03、BD-04 |
 | 4.4 | 非 `Confirmed` 不可取消 | `cancelReservation` | CN-03 |
@@ -42,17 +41,22 @@
 | 5 | 一致性，同桌同時段不重疊 | `createReservation`、換桌 | RS-04、RS-16 |
 | 5 | 時區 | 全部 API | BD-19 |
 | 5 | 隱私，電話遮蔽 | 全部 API | RS-01 |
-| 5 | 速率限制 | 全部 API | BD-16 |
+| 5 | 速率限制 | 全部 API | BD-16、SEC-01、SEC-02 |
+| 5 | 安全，跨餐廳存取 | `getReservation`、`cancelReservation` | SEC-03、SEC-04 |
+| 5 | 安全，防止重複送出 | `createReservation` | SEC-05，待確認 |
+| 5 | 安全，不洩漏多餘欄位與內部資訊 | 全部 API | SEC-06、SEC-11 |
+| 5 | 安全，非預期欄位與惡意輸入 | `createReservation` | SEC-07、SEC-08、SEC-09 |
+| 5 | 安全，員工功能需登入 | 後台 | SEC-10 |
 | 5 | 效能 P95 低於 300 毫秒 | `getAvailability` | 尚無，改由 [workflow.md](workflow.md) 的效能驗證處理 |
 
 ## 2. 契約與情境對照
 
 | `operationId` | 成功情境 | 錯誤情境 |
 | :--- | :--- | :--- |
-| `getAvailability` | AV-01、AV-05、AV-07、AV-09、BD-05 | AV-06、BD-06、BD-11、BD-16 |
-| `createReservation` | RS-01、RS-02、RS-12、RS-14、BD-07、BD-09 | RS-03、RS-05、RS-07、RS-08、RS-09、RS-11、RS-15、BD-08、BD-10、BD-12、BD-16 |
-| `getReservation` | LK-01 | LK-02、BD-17 |
-| `cancelReservation` | CN-01、BD-03 | CN-02、CN-03、BD-04 |
+| `getAvailability` | AV-01、AV-05、AV-07、AV-09、BD-05 | AV-06、BD-06、BD-11、BD-16、SEC-01、SEC-02 |
+| `createReservation` | RS-01、RS-02、RS-12、RS-14、BD-07、BD-09 | RS-03、RS-05、RS-07、RS-08、RS-09、RS-11、RS-15、BD-08、BD-10、BD-12、BD-16、SEC-05、SEC-07、SEC-08、SEC-09、SEC-11 |
+| `getReservation` | LK-01、SEC-06 | LK-02、BD-17、SEC-01、SEC-03 |
+| `cancelReservation` | CN-01、BD-03 | CN-02、CN-03、BD-04、SEC-04 |
 
 契約錯誤類型與情境的對應見 [api/governance.md](api/governance.md) 的錯誤目錄。
 

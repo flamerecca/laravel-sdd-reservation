@@ -51,7 +51,7 @@
 | Amy | 員工 | 日出小館 | `reservation:read`、`reservation:update`、`reservation:cancel`、`history:read` |
 | Carl | 員工 | 港邊小館 | 同 Amy，用於租戶隔離情境 |
 
-另有第二間餐廳「港邊小館」，代稱 `harbor-bistro`，資料自成一格，僅用於 ST-05 與 HI-08。
+另有第二間餐廳「港邊小館」，代稱 `harbor-bistro`，資料自成一格，僅用於 ST-05、HI-08、SEC-03 與 SEC-04。
 
 ## 6. 情境專屬的額外資料
 
@@ -63,7 +63,10 @@
 | MG-01、MG-02 | 新增桌號 `T4` |
 | MG-10 | 2026-12-18 兩筆 `Confirmed` 與一筆 `Cancelled`，2026-12-19 一筆 `Confirmed` |
 | BD-13 | 電話 `0912345678` 已有兩筆 2026-12-18 的 `Confirmed` 訂位 |
-| BD-16 | 速率限制的上限次數以設定值為準，測試以較小的設定值覆寫 |
+| BD-16、SEC-01、SEC-02 | 速率限制的上限次數以設定值為準，測試以較小的設定值覆寫，並以固定時間推進測試限制期滿 |
+| SEC-01、SEC-03、SEC-04 | 訂位單 `AB12CD34` 屬於 `sunrise-bistro`，電話 `0912345678` |
+| SEC-08 | 惡意字串固定為 `<script>alert(1)</script>` |
+| SEC-11 | 以測試替身讓建立訂位的資料庫寫入拋出例外 |
 
 ## 7. 電話與代碼測試值
 

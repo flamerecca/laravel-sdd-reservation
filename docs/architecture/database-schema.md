@@ -74,14 +74,26 @@
 | id | bigint | 主鍵 |
 | team_id | bigint | 外鍵 |
 | reservation_id | bigint | 外鍵至 reservations |
-| event | string | 見第 2 節 `ReservationHistoryEvent` |
-| actor_type | string | `guest`、`staff`、`system` |
-| actor_id | bigint 可空 | 員工的 user id，顧客與系統為空 |
-| from_value | json 可空 | 變更前的內容，例如 `{"status":"Confirmed"}` |
-| to_value | json 可空 | 變更後的內容 |
+| payload | json | 整筆紀錄內容，格式見下方 |
 | created_at | timestamp | 發生時間，此表沒有 updated_at |
 
-索引：`team_id, reservation_id, created_at` 複合索引。此表只新增，不更新也不刪除。
+`payload` 的格式：
+
+```json
+{
+  "event": "StatusChanged",
+  "actor": {"type": "staff", "id": 7},
+  "from": {"status": "Confirmed"},
+  "to": {"status": "Cancelled"}
+}
+```
+
+- `event` 為第 2 節 `ReservationHistoryEvent` 的值。
+- `actor.type` 為 `guest`、`staff`、`system`，`actor.id` 是員工的 user id，顧客與系統為 `null`。
+- `from` 與 `to` 只放變更的內容，建立事件的 `from` 為 `null`。
+- `actor.id` 不是外鍵，所以使用者被刪除後，紀錄仍保有當時的 user id。
+
+索引：`team_id, reservation_id, created_at` 複合索引。事件與操作者在 JSON 內，不能直接以一般索引篩選，目前只依訂位單查詢，不需要。此表只新增，不更新也不刪除。
 
 索引：`reservations` 建立 `team_id, guest_phone, starts_at` 複合索引，以及 `team_id, starts_at, ends_at` 複合索引。
 

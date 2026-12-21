@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 餐廳訂位系統公開 API
-  version: 1.3.0
+  version: 1.4.0
   summary: 顧客端公開 API，涵蓋查詢可訂時段、建立訂位、查詢訂位與取消訂位。
   description: |
     本契約是顧客端公開 API 的單一真實來源，業務規則請參考 PRD.md，技術架構請參考 architecture.md。
@@ -22,24 +22,9 @@ info:
 
     ## 變更紀錄
 
-    ### 1.3.0
+    ### 1.4.0
 
-    建立訂位的 409 `slot-unavailable` 回應新增必填擴充欄位 `nearby_slots`，列出附近可訂的時間點，可為空陣列。屬於回應新增必填擴充欄位，不影響既有必填欄位，也沒有任何請求變更，為向後相容，沒有 Breaking Change。`seating-confirmation-required` 不帶此欄位。
-
-    ### 1.2.0
-
-    可訂時段 `Slot` 新增必填整數欄位 `tables_required`，範圍 1 到 3，表示該時間點所需桌數，`Single` 恆為 1，`Combined` 與 `Split` 為 2 到 3。屬於向後相容的回應新增欄位，沒有 Breaking Change。
-
-    ### 1.1.0
-
-    新增併桌與拆桌建議功能，屬於向後相容的新增，沿用 `/api/v1` 路徑，不升主版本。
-
-    - 新增 `SeatingType` 結構，列舉 `Single`、`Combined`、`Split`。
-    - 回應新增必填欄位：可訂時段 `seating_type`，訂位單 `seating_type` 與 `tables_required`。
-    - 請求新增選填欄位 `accepted_seating_types`，省略時等同 `[Single]`。
-    - 建立訂位新增 409 問題類型 `seating-confirmation-required`。
-
-    本次沒有任何既有請求或回應的必填欄位被改變、移除或收窄，因此沒有 Breaking Change。行為上需留意：可訂時段清單現在會包含需要併桌或拆桌的時間點，未送出 `accepted_seating_types` 的舊客戶端對這些時間點建立訂位時，會收到新的 409 `seating-confirmation-required`，客戶端應能處理未知的 409 問題類型。
+    所有端點新增 500 回應，引用 `components/responses/InternalError`，`type` 為 `internal-error`，格式為 `application/problem+json`，不含例外訊息、堆疊追蹤、SQL 與檔案路徑。屬於新增錯誤類型，沒有任何請求或既有回應變更，為向後相容，沒有 Breaking Change。客戶端應能處理 5xx 並以狀態碼作為退路。
   contact:
     name: 餐廳訂位系統 API 維護團隊
     email: api@example.com
@@ -169,6 +154,8 @@ paths:
                         - 人數必須介於 1 至 12 人。
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/restaurants/{slug}/reservations:
     post:
       operationId: createReservation
@@ -185,7 +172,6 @@ paths:
 
         - 同一支電話在同一天最多只能有 2 筆有效訂位，超過時回傳 422 並指向 `guest_phone` 欄位。
         - 兩位顧客同時搶最後一張桌位時，只有一位成功，另一位收到 409。
-        - 有填寫 `guest_email` 時，系統寄出確認信。
       security: []
       parameters:
         - $ref: '#/components/parameters/RestaurantSlug'
@@ -364,6 +350,8 @@ paths:
                         - 同一支電話在同一天最多只能有 2 筆有效訂位。
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/restaurants/{slug}/reservations/{reference_code}:
     get:
       operationId: getReservation
@@ -423,6 +411,8 @@ paths:
                         - 電話後四碼必須為 4 位數字。
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
     delete:
       operationId: cancelReservation
       tags:
@@ -515,6 +505,8 @@ paths:
                         - 電話後四碼必須為 4 位數字。
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   parameters:
     RestaurantSlug:
@@ -588,6 +580,21 @@ components:
                 title: 請求過於頻繁
                 status: 429
                 detail: 請求次數超過限制，請在 30 秒後再試。
+                instance: /api/v1/restaurants/sunrise-bistro/reservations
+    InternalError:
+      description: 伺服器發生未預期的錯誤。回應不含例外訊息、堆疊追蹤、SQL 與檔案路徑，客戶端可稍後重試，仍失敗時請聯絡餐廳。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            internalError:
+              summary: 伺服器發生未預期的錯誤
+              value:
+                type: https://reservation.example.com/problems/internal-error
+                title: 伺服器發生錯誤
+                status: 500
+                detail: 伺服器發生未預期的錯誤，請稍後再試。
                 instance: /api/v1/restaurants/sunrise-bistro/reservations
   schemas:
     ReferenceCode:
@@ -733,7 +740,7 @@ components:
           type: string
           format: email
           maxLength: 255
-          description: 選填，有填寫時系統寄出確認信。
+          description: 選填的聯絡資訊，系統只儲存，不寄送任何信件。
           examples:
             - mei@example.com
         accepted_seating_types:
