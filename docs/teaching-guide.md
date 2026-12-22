@@ -15,7 +15,7 @@
 | 0 | 20 分鐘 | 閱讀 [PRD.md](PRD.md) 與 [traceability.md](traceability.md)，找出沒有驗收情境的規則 | 問題清單 |
 | 1 | 40 分鐘 | 對照 [api/openapi.yaml](api/openapi.yaml)，執行 Spectral 檢查 | Lint 通過的契約 |
 | 2 | 30 分鐘 | 啟動 Prism Mock Server，用 curl 驗證回應 | 可對接的 Mock |
-| 3 | 40 分鐘 | 依 [驗收規格](acceptance/reservation.md) 與 [test-data.md](test-data.md) 先寫 Pest 測試，全數失敗 | 紅燈的測試集 |
+| 3 | 40 分鐘 | 依 [驗收規格](acceptance/README.md) 與 [test-data.md](test-data.md) 先寫 Pest 測試，全數失敗 | 紅燈的測試集 |
 | 4 | 40 分鐘 | 實作 Action 與 Controller，讓測試轉綠 | 綠燈的實作 |
 | 5 | 20 分鐘 | 以 Spectator 契約測試，故意改一個欄位名稱，觀察規格漂移被抓到，流程見 [workflow.md](workflow.md) | 漂移報告 |
 

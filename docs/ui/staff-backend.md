@@ -1,6 +1,6 @@
 # 員工後台畫面規格
 
-後台以 Livewire 與 Flux 元件實作，不屬於公開 API 契約，因此以本文件作為畫面與表單的唯一依據。業務規則見 [PRD.md](../PRD.md)，驗收情境見 [acceptance/reservation.md](../acceptance/reservation.md)。所有頁面都只顯示目前餐廳的資料，並由 Policy 檢查權限。
+後台以 Livewire 與 Flux 元件實作，不屬於公開 API 契約，因此以本文件作為畫面與表單的唯一依據。業務規則見 [PRD.md](../PRD.md)，驗收情境見 [acceptance/README.md](../acceptance/README.md)。所有頁面都只顯示目前餐廳的資料，並由 Policy 檢查權限。
 
 ## 1. 頁面清單
 

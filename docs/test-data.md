@@ -1,6 +1,6 @@
 # 測試資料與固定時間規格
 
-驗收規格 [acceptance/reservation.md](acceptance/reservation.md) 的每個情境都建立在本文件定義的基準資料上。實作時應以 Factory 與 Seeder 落實，讓每個測試都能從相同起點出發。資料表結構見 [architecture/database-schema.md](architecture/database-schema.md)。
+驗收規格 [acceptance/README.md](acceptance/README.md) 的每個情境都建立在本文件定義的基準資料上。實作時應以 Factory 與 Seeder 落實，讓每個測試都能從相同起點出發。資料表結構見 [architecture/database-schema.md](architecture/database-schema.md)。
 
 ## 1. 使用原則
 

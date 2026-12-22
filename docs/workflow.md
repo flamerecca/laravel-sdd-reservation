@@ -7,7 +7,7 @@
 任何需求變動都依下列順序進行，不得跳過：
 
 1. 修改 [PRD.md](PRD.md)，必要時修改 [architecture.md](architecture.md) 與 [資料庫 Schema](architecture/database-schema.md)。
-2. 修改 [驗收規格](acceptance/reservation.md)，並更新 [traceability.md](traceability.md)。
+2. 修改 [驗收規格](acceptance/README.md)，並更新 [traceability.md](traceability.md)。
 3. 若影響公開 API，依 [api/governance.md](api/governance.md) 修改契約。
 4. 先寫失敗的測試，再實作，直到全部通過。
 5. 通過所有檢查後才算完成。

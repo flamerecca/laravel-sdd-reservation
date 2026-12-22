@@ -1,6 +1,6 @@
 # 餐廳訂位系統 需求規格書
 
-本文件為 SDD 教學範例系統的需求規格書，只描述業務需求。技術實作請見 [architecture.md](architecture.md)，API 契約請見 [api/openapi.yaml](api/openapi.yaml)，驗收規格請見 [acceptance/reservation.md](acceptance/reservation.md)。
+本文件為 SDD 教學範例系統的需求規格書，只描述業務需求。技術實作請見 [architecture.md](architecture.md)，API 契約請見 [api/openapi.yaml](api/openapi.yaml)，驗收規格請見 [acceptance/README.md](acceptance/README.md)。
 
 ## 1. 產品概述
 
@@ -138,8 +138,8 @@ stateDiagram-v2
 - **時區**：所有時間以餐廳所在時區為準，API 傳輸使用帶時區偏移的 ISO 8601 格式。
 - **稽核**：任何改變訂位單狀態或桌位的操作，都必須留下歷史紀錄，不可有未記錄的路徑。
 - **隱私**：顧客電話在 API 回應中除顧客本人查詢外，一律遮蔽中間四碼。
-- **安全**：公開 API 必須防止暴力猜測訂位代碼、跨餐廳存取、非預期欄位寫入與內部資訊洩漏，輸入一律當純文字處理。對應情境見 [acceptance/reservation.md](acceptance/reservation.md) 第八節。
-- **可測試性**：每項業務規則都必須有對應的驗收情境，見 [acceptance/reservation.md](acceptance/reservation.md)。
+- **安全**：公開 API 必須防止暴力猜測訂位代碼、跨餐廳存取、非預期欄位寫入與內部資訊洩漏，輸入一律當純文字處理。對應情境見 [acceptance/security.md](acceptance/security.md)。
+- **可測試性**：每項業務規則都必須有對應的驗收情境，見 [acceptance/README.md](acceptance/README.md)。
 
 ### 5.1 相關文件
 

@@ -1,6 +1,6 @@
 # 需求追溯矩陣
 
-本表把 [PRD.md](PRD.md) 的每條業務規則，對應到實作入口、API 契約的 `operationId`，以及 [acceptance/reservation.md](acceptance/reservation.md) 的驗收情境。新增或修改規則時，先改 PRD，再回到這裡確認每條規則都至少有一個情境。表中「尚無」代表缺口，必須補上才算規格完整。
+本表把 [PRD.md](PRD.md) 的每條業務規則，對應到實作入口、API 契約的 `operationId`，以及 [acceptance/README.md](acceptance/README.md) 的驗收情境。新增或修改規則時，先改 PRD，再回到這裡確認每條規則都至少有一個情境。表中「尚無」代表缺口，必須補上才算規格完整。
 
 ## 1. 規則對照
 

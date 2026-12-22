@@ -28,7 +28,7 @@
 
 ## 3. 變更流程
 
-1. 先改 [PRD.md](../PRD.md) 與 [驗收規格](../acceptance/reservation.md)，確認需求。
+1. 先改 [PRD.md](../PRD.md) 與 [驗收規格](../acceptance/README.md)，確認需求。
 2. 由契約設計者修改 `openapi.yaml`，執行 Spectral 檢查直到乾淨。
 3. 升版並更新變更紀錄，同步 [traceability.md](../traceability.md)。
 4. 啟動 Prism 確認新增的 example 可回應。

@@ -32,7 +32,7 @@ graph LR
 | :--- | :--- | :--- |
 | 1. 設計契約 | 把需求轉成機器可讀的 API 契約，並用 Spectral 檢查品質 | [PRD.md](PRD.md)、[api/openapi.yaml](api/openapi.yaml) |
 | 2. Mock | 契約一完成就能回應請求，前端不必等後端 | Prism Mock Server |
-| 3. 平行開發 | 依驗收情境先寫失敗的測試，再實作讓測試通過 | [acceptance/reservation.md](acceptance/reservation.md)、[test-data.md](test-data.md) |
+| 3. 平行開發 | 依驗收情境先寫失敗的測試，再實作讓測試通過 | [acceptance/README.md](acceptance/README.md)、[test-data.md](test-data.md) |
 | 4. 契約測試 | 確認實際回應符合契約，抓出規格漂移 | Spectator，流程見 [workflow.md](workflow.md) |
 
 規格漂移指程式的實際行為與規格宣告不一致，例如後端悄悄改了欄位名稱。第 4 步就是為了讓這種落差在 CI 階段被發現，而不是上線後由使用者發現。
@@ -56,7 +56,7 @@ SDD 無法取代滲透測試與程式碼審查，但能把一部分安全問題�
 | :--- | :--- | :--- |
 | 需求 | 把安全需求寫成可驗收的規則，不留給工程師臨場判斷 | [PRD.md](PRD.md) 第 5 節的隱私與安全條文 |
 | 契約 | 在契約內宣告認證方式、欄位長度限制與統一的錯誤格式 | [api/openapi.yaml](api/openapi.yaml) 的 `maxLength` 與 Problem Details |
-| 驗收情境 | 把攻擊者的做法寫成負向測試 | [acceptance/reservation.md](acceptance/reservation.md) 第八節 SEC 系列，以及 LK-02、BD-17 |
+| 驗收情境 | 把攻擊者的做法寫成負向測試 | [acceptance/security.md](acceptance/security.md) 的 SEC 系列，以及 LK-02、BD-17 |
 | Lint | 用 Spectral 自訂規則強制安全慣例 | [api/governance.md](api/governance.md) 第 5 節 |
 | 契約測試 | 回應多出契約沒有的欄位時測試失敗，抓出資料洩漏 | Spectator，見 [workflow.md](workflow.md) |
 | 追溯矩陣 | 找出有規則卻沒有情境守著的項目 | [traceability.md](traceability.md) |
@@ -80,7 +80,7 @@ SDD 做不到的事：
 | [architecture.md](architecture.md) | 系統架構，資料表與設計決策 | 工程師 |
 | [architecture/database-schema.md](architecture/database-schema.md) | 資料庫 Schema，資料表與實體關聯圖 | 工程師 |
 | [api/openapi.yaml](api/openapi.yaml) | API 契約，單一真實來源 | 前後端工程師 |
-| [acceptance/reservation.md](acceptance/reservation.md) | 驗收規格，情境、操作、驗證 | PM、QA、工程師 |
+| [acceptance/README.md](acceptance/README.md) | 驗收規格，情境、操作、驗證 | PM、QA、工程師 |
 | [traceability.md](traceability.md) | 需求追溯矩陣，規則、契約、情境對照 | PM、QA、工程師 |
 | [test-data.md](test-data.md) | 測試資料與固定時間規格 | QA、工程師 |
 | [ui/staff-backend.md](ui/staff-backend.md) | 員工後台畫面規格 | 工程師、設計 |
